@@ -23,10 +23,16 @@ from graph_drift import detect_correlation_fractures
 from entropy_profiler import profile_information_entropy
 from lineage_seal import generate_lineage_certificate
 from test_synth import synthesize_pytest_code
+from sql_explorer import run_sql_on_dataframes
+from privacy_guard import scan_and_mask_pii
+from run_ledger import log_profiler_run, seed_7day_history, load_run_history
+from nutrition_label import generate_nutrition_label_svg
+from bias_auditor import audit_demographic_bias
+from synth_twin import generate_synthetic_twin
 
 st.set_page_config(page_title="Autonomous Data Quality & Anomaly Profiler", layout="wide")
 
-# Custom Enterprise Observability Header
+# Enterprise Observability Hero Banner
 st.markdown(
     """
     <style>
@@ -48,12 +54,13 @@ st.markdown(
     </style>
     <div class="hero-header">
         <h1>Automated Data Quality &amp; Anomaly Profiler</h1>
-        <p>Full-Spectrum Observability • Counterfactual Outlier Repair • Benford Forensics • Correlation-Graph Fracture • SHA-256 Lineage</p>
-        <span class="pill">PSI / KS / JS Drift</span>
+        <p>Autonomous Observability • FDA-Style Dataset Nutrition Labels • Counterfactual Repair • Ethical AI Bias Audit • DP Synthetic Twins</p>
+        <span class="pill">Dataset Nutrition Label SVG</span>
         <span class="pill">Counterfactual Isolation Forest</span>
-        <span class="pill">Benford's Law &amp; Shannon Entropy</span>
-        <span class="pill">Correlation Graph Fracture</span>
-        <span class="pill">SHA-256 Lineage &amp; Pytest Synth</span>
+        <span class="pill">Benford &amp; Graph Forensics</span>
+        <span class="pill">Ethical AI Bias Auditor</span>
+        <span class="pill">Differential Privacy Twin</span>
+        <span class="pill">Live SQL &amp; SHA-256 Lineage</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -94,6 +101,7 @@ if curr_df is not None:
     drift = detect_drift(base_df, curr_df) if base_df is not None else {}
     schema = validate_schema(base_df, curr_df) if base_df is not None else None
     trust = compute_trust_score(quality, drift, anomalies, schema)
+    pii_findings, masked_df = scan_and_mask_pii(curr_df)
     insights = explain_findings(
         baseline_df=ref_df,
         current_df=curr_df,
@@ -101,46 +109,64 @@ if curr_df is not None:
         anomaly_count=anomalies["anomaly_count"],
     )
 
-    # Composite Data Trust Score Banner
-    st.markdown(
-        f"""
-        <div style="padding:18px 24px; border-radius:12px; border-left:8px solid {trust['color']};
-                    background-color:rgba(128,128,128,0.08); margin-bottom:16px;">
-            <div style="font-size:12px; text-transform:uppercase; letter-spacing:0.08em; opacity:0.8;">
-                Composite Pipeline Data Trust Score — {dataset_label}
-            </div>
-            <div style="font-size:32px; font-weight:800; color:{trust['color']}; margin:4px 0;">
-                {trust['score']} / 100 &nbsp;•&nbsp; {trust['status']}
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Total Rows", quality["row_count"])
-    m2.metric("Completeness", f"{quality['completeness_score']}%")
-    m3.metric("Duplicate Rows", quality["duplicate_rows"])
-    m4.metric("Anomalies", f"{anomalies['anomaly_count']} ({anomalies['anomaly_pct']}%)")
     high_drift_count = sum(1 for v in drift.values() if v.get("severity") == "HIGH")
-    m5.metric("High-Drift Cols", high_drift_count)
 
-    # Dual Export Action Bar: HTML Audit Report + Cryptographic SHA-256 Lineage Certificate
-    exp1, exp2 = st.columns(2)
-    html_report = build_html_report(dataset_label, quality, drift, anomalies, insights)
-    exp1.download_button(
-        label="Download Executive HTML Audit Report",
-        data=html_report,
-        file_name="data_quality_audit_report.html",
-        mime="text/html",
-    )
-    lineage_cert = generate_lineage_certificate(dataset_label, curr_df, trust, quality, base_df)
-    exp2.download_button(
-        label="Download SHA-256 Lineage & Governance Certificate (.json)",
-        data=lineage_cert,
-        file_name="data_lineage_certificate.json",
-        mime="application/json",
-    )
+    # Top Command Deck: Trust Score Banner + Live Embeddable Dataset Nutrition Label
+    deck_left, deck_right = st.columns([2, 1])
+
+    with deck_left:
+        st.markdown(
+            f"""
+            <div style="padding:18px 24px; border-radius:12px; border-left:8px solid {trust['color']};
+                        background-color:rgba(128,128,128,0.08); margin-bottom:16px;">
+                <div style="font-size:12px; text-transform:uppercase; letter-spacing:0.08em; opacity:0.8;">
+                    Composite Pipeline Data Trust Score — {dataset_label}
+                </div>
+                <div style="font-size:32px; font-weight:800; color:{trust['color']}; margin:4px 0;">
+                    {trust['score']} / 100 &nbsp;•&nbsp; {trust['status']}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Total Rows", quality["row_count"])
+        m2.metric("Completeness", f"{quality['completeness_score']}%")
+        m3.metric("Anomalies", f"{anomalies['anomaly_count']} ({anomalies['anomaly_pct']}%)")
+        m4.metric("High-Drift Cols", high_drift_count)
+
+        st.markdown("#### Export Governance & Proof Artifacts")
+        exp1, exp2, exp3 = st.columns(3)
+        html_report = build_html_report(dataset_label, quality, drift, anomalies, insights)
+        exp1.download_button(
+            label="HTML Executive Report",
+            data=html_report,
+            file_name="data_quality_audit_report.html",
+            mime="text/html",
+        )
+        lineage_cert = generate_lineage_certificate(dataset_label, curr_df, trust, quality, base_df)
+        exp2.download_button(
+            label="SHA-256 Lineage Cert",
+            data=lineage_cert,
+            file_name="data_lineage_certificate.json",
+            mime="application/json",
+        )
+        if exp3.button("Log Run to Ledger"):
+            log_profiler_run(dataset_label, quality, anomalies, trust)
+            st.toast("Run snapshot recorded in telemetry_ledger.db!")
+
+    with deck_right:
+        nutrition_svg = generate_nutrition_label_svg(
+            dataset_label, quality, trust, anomalies, high_drift_count, len(pii_findings)
+        )
+        st.markdown(nutrition_svg, unsafe_allow_html=True)
+        st.download_button(
+            label="Download Nutrition Label (.svg)",
+            data=nutrition_svg,
+            file_name="dataset_nutrition_label.svg",
+            mime="image/svg+xml",
+        )
 
     # Interactive "Ask Your Data" Copilot with 1-Click Preset Chips
     st.subheader("Ask Your Data — Observability Copilot")
@@ -165,25 +191,29 @@ if curr_df is not None:
 
     st.divider()
 
-    # 8-Tab Full Observability, Forensics & Frontier Analytics Suite
+    # 10-Tab Complete Observability, Forensics, Ethical AI & Synthetic Twin Suite
     (
         tab_overview,
         tab_counterfactual,
-        tab_benford,
-        tab_graph_entropy,
+        tab_forensics,
+        tab_bias_synth,
         tab_ml,
+        tab_sql,
+        tab_privacy,
         tab_clean,
         tab_contract,
-        tab_chaos,
+        tab_history_chaos,
     ) = st.tabs([
-        "1. Drift & Anomaly Visuals",
+        "1. Drift & Anomalies",
         "2. Counterfactual Repair",
-        "3. Benford Forensics",
-        "4. Graph Fracture & Entropy",
-        "5. Downstream ML Impact",
-        "6. Self-Healing Cleaner",
-        "7. Contracts & Pytest Synth",
-        "8. Chaos Sandbox & Alerts",
+        "3. Benford & Graph",
+        "4. Bias & Synthetic Twin",
+        "5. ML Impact",
+        "6. SQL Explorer",
+        "7. PII Guard",
+        "8. Auto-Cleaner",
+        "9. Contracts & Pytest",
+        "10. History & Chaos",
     ])
 
     with tab_overview:
@@ -239,9 +269,6 @@ if curr_df is not None:
 
     with tab_counterfactual:
         st.markdown("#### Counterfactual Minimal-Change Anomaly Flipper")
-        st.caption(
-            "Computes the smallest single-feature adjustment required to move each Isolation Forest outlier back inside the normal decision boundary."
-        )
         cf_rows = explain_counterfactuals(curr_df, anomalies.get("flagged_records", []), contamination=contamination)
         if cf_rows:
             st.success(f"Computed minimal counterfactual repair paths for {len(cf_rows)} anomalous record(s):")
@@ -249,11 +276,8 @@ if curr_df is not None:
         else:
             st.info("No single-feature counterfactual repairs needed or insufficient numeric columns.")
 
-    with tab_benford:
-        st.markdown("#### Benford's Law First-Digit Forensic Integrity Audit")
-        st.caption(
-            "Detects fabricated, manually rounded, or synthetically tampered numeric columns by comparing leading-digit frequencies against Benford's logarithmic law."
-        )
+    with tab_forensics:
+        st.markdown("#### Benford's Law First-Digit Integrity Audit")
         benford_summary, benford_charts = run_benford_forensics(curr_df)
         if benford_summary:
             st.dataframe(pd.DataFrame(benford_summary), width="stretch")
@@ -262,36 +286,49 @@ if curr_df is not None:
         else:
             st.info("No multi-order numeric columns with >= 50 rows eligible for Benford's Law analysis.")
 
-    with tab_graph_entropy:
-        st.markdown("#### Correlation-Graph Structural Fracture Detector")
-        st.caption(
-            "Detects hidden relational corruption where individual column histograms look normal, but inter-column correlations have fractured."
-        )
+        st.divider()
+        st.markdown("#### Correlation-Graph Structural Fracture & Shannon Information Entropy")
         if base_df is not None:
             graph_res = detect_correlation_fractures(base_df, curr_df)
             st.metric("Frobenius Correlation Fracture Score", graph_res["frobenius_fracture"])
             if graph_res["fractured_pairs"]:
-                st.warning(f"Detected {len(graph_res['fractured_pairs'])} fractured feature pair(s):")
                 st.dataframe(pd.DataFrame(graph_res["fractured_pairs"]), width="stretch")
             else:
                 st.success("All pairwise feature correlations remain structurally intact.")
-        else:
-            st.info("Enable built-in demo dataset or upload `baseline.csv` to compare correlation graphs.")
 
-        st.divider()
-        st.markdown("#### Shannon Information Entropy & LZ77 Compression Complexity")
-        st.caption(
-            "Measures bit-level information density and zlib compression ratio per column to catch hidden repetitive padding or bot-generated strings."
-        )
         entropy_rows = profile_information_entropy(curr_df)
         if entropy_rows:
             st.dataframe(pd.DataFrame(entropy_rows), width="stretch")
 
+    with tab_bias_synth:
+        st.markdown("#### Ethical AI — Algorithmic Fairness & Disparate Impact (80%-Rule) Auditor")
+        st.caption("Evaluates representational balance and outcome parity across categorical segments.")
+        bias_rows = audit_demographic_bias(curr_df)
+        if bias_rows:
+            st.dataframe(pd.DataFrame(bias_rows), width="stretch")
+        else:
+            st.info("No categorical segment columns with 2–15 unique groups found for fairness evaluation.")
+
+        st.divider()
+        st.markdown("#### Differential-Privacy Synthetic Twin Generator")
+        st.caption("Synthesizes a statistically matched dataset with calibrated Laplace noise so you can share test data safely.")
+        sc1, sc2 = st.columns(2)
+        synth_rows = sc1.slider("Synthetic Rows to Generate", 100, 2000, 500, 100)
+        epsilon = sc2.slider("Privacy Budget (Epsilon — lower = stronger privacy)", 0.1, 5.0, 1.0, 0.1)
+
+        if st.button("Generate Differentially Private Synthetic Twin"):
+            twin_df = generate_synthetic_twin(curr_df, n_rows=synth_rows, epsilon=epsilon)
+            st.success(f"Synthesized {len(twin_df)} differentially private records (epsilon={epsilon})!")
+            st.dataframe(twin_df.head(10), width="stretch")
+            st.download_button(
+                label="Download Synthetic Twin (synthetic_twin.csv)",
+                data=twin_df.to_csv(index=False).encode("utf-8"),
+                file_name="synthetic_twin.csv",
+                mime="text/csv",
+            )
+
     with tab_ml:
         st.markdown("#### Downstream ML Model Degradation Simulator")
-        st.caption(
-            "Trains a surrogate Random Forest model on Baseline data and measures real-world accuracy/R2 loss when evaluated on Current data."
-        )
         if base_df is not None:
             ml_res = simulate_downstream_ml_impact(base_df, curr_df)
             if ml_res:
@@ -299,13 +336,38 @@ if curr_df is not None:
                 mc1.metric(f"Baseline {ml_res['metric_name']}", f"{ml_res['baseline_score']}%")
                 mc2.metric(f"Current {ml_res['metric_name']}", f"{ml_res['current_score']}%")
                 mc3.metric("Performance Degradation", f"{ml_res['degradation_pct']}%", delta=f"{-ml_res['degradation_pct']}%")
-                st.info(
-                    f"Surrogate model predicting `{ml_res['target_column']}` from features `{', '.join(ml_res['features_used'])}`."
-                )
+                st.info(f"Surrogate model predicting `{ml_res['target_column']}` from `{', '.join(ml_res['features_used'])}`.")
             else:
                 st.warning("Insufficient shared columns or rows to run downstream ML simulation.")
         else:
             st.info("Enable the built-in demo dataset or upload `baseline.csv` to simulate downstream ML degradation.")
+
+    with tab_sql:
+        st.markdown("#### In-Browser SQL Slice & Anomaly Explorer")
+        default_sql = "SELECT * FROM current_data LIMIT 15;"
+        sql_query = st.text_area("SQL Query (`current_data`, `baseline_data`):", value=default_sql, height=100)
+        if st.button("Execute SQL Query"):
+            res_df, err = run_sql_on_dataframes(sql_query, curr_df, base_df)
+            if err:
+                st.error(err)
+            elif res_df is not None:
+                st.success(f"Returned {len(res_df)} row(s):")
+                st.dataframe(res_df, width="stretch")
+
+    with tab_privacy:
+        st.markdown("#### Autonomous PII Scanner & Cryptographic Anonymizer")
+        if pii_findings:
+            st.warning(f"Detected {len(pii_findings)} sensitive column(s) requiring anonymization:")
+            st.dataframe(pd.DataFrame(pii_findings), width="stretch")
+        else:
+            st.success("Zero high-risk PII columns detected in current dataset.")
+
+        st.download_button(
+            label="Download SHA-256 Masked / Anonymized CSV",
+            data=masked_df.to_csv(index=False).encode("utf-8"),
+            file_name="anonymized_dataset.csv",
+            mime="text/csv",
+        )
 
     with tab_clean:
         st.markdown("#### Self-Healing Auto-Remediation Pipeline")
@@ -319,9 +381,7 @@ if curr_df is not None:
             cleaned_anomalies = detect_anomalies(cleaned_df, contamination=contamination)
             cleaned_trust = compute_trust_score(cleaned_quality, {}, cleaned_anomalies)
 
-            st.success(
-                f"Applied {len(audit_log)} repair action(s)! Trust Score jumped: {trust['score']} -> {cleaned_trust['score']} / 100"
-            )
+            st.success(f"Applied {len(audit_log)} repair action(s)! Trust Score jumped: {trust['score']} -> {cleaned_trust['score']} / 100")
             if audit_log:
                 st.dataframe(pd.DataFrame(audit_log), width="stretch")
 
@@ -353,7 +413,6 @@ if curr_df is not None:
 
         if c3.button("3. Synthesize Pytest CI Suite"):
             pytest_code = synthesize_pytest_code(ref_df)
-            st.success("Synthesized standalone pytest validation script:")
             st.code(pytest_code, language="python")
             st.download_button(
                 label="Download test_data_quality.py",
@@ -362,7 +421,20 @@ if curr_df is not None:
                 mime="text/x-python",
             )
 
-    with tab_chaos:
+    with tab_history_chaos:
+        st.markdown("#### Time-Travel Telemetry Ledger & Trust Trajectory")
+        if st.button("Seed 7-Day Demo Trajectory"):
+            seed_7day_history(dataset_label, trust["score"])
+            st.success("Seeded 7-day historical batch trajectory!")
+
+        hist_df = load_run_history()
+        if not hist_df.empty:
+            st.line_chart(hist_df.set_index("run_timestamp")[["trust_score", "completeness_score"]])
+            st.dataframe(hist_df, width="stretch")
+        else:
+            st.info("Click 'Seed 7-Day Demo Trajectory' or 'Log Run to Ledger' above to populate history.")
+
+        st.divider()
         st.markdown("#### Interactive Chaos & Drift Sandbox")
         s1, s2, s3 = st.columns(3)
         null_pct = s1.slider("Inject Nulls (%)", 0, 50, 15) / 100.0
