@@ -7,8 +7,15 @@ import pandas as pd
 DB_PATH = "telemetry_ledger.db"
 
 
+def _connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    return conn
+
+
 def _init_db():
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS profiler_runs (
@@ -26,9 +33,9 @@ def _init_db():
 
 
 def log_profiler_run(dataset_name: str, quality: dict, anomalies: dict, trust: dict) -> None:
-    """Appends a profiling run snapshot into telemetry_ledger.db."""
+    """Thread-safe WAL-mode append of a profiling run snapshot."""
     _init_db()
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         conn.execute(
             """
             INSERT INTO profiler_runs (run_timestamp, dataset_name, row_count, completeness_score, anomaly_count, trust_score, status)
@@ -47,13 +54,13 @@ def log_profiler_run(dataset_name: str, quality: dict, anomalies: dict, trust: d
 
 
 def seed_7day_history(dataset_name: str, current_trust: float) -> None:
-    """Seeds 7 realistic historical batch runs so users can visualize multi-day drift trajectories."""
+    """Seeds 7 historical batch runs for multi-day trajectory visualization."""
     _init_db()
     rng = random.Random(42)
     base_time = datetime.now() - timedelta(days=7)
     scores = [96.5, 95.0, 93.2, 88.4, 79.0, 64.5, current_trust]
 
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         for idx, sc in enumerate(scores):
             ts = (base_time + timedelta(days=idx + 1)).strftime("%Y-%m-%d %H:%M:%S")
             comp = round(min(100.0, 96.0 + rng.uniform(0, 4.0) if sc > 80 else 97.0), 1)
@@ -68,10 +75,10 @@ def seed_7day_history(dataset_name: str, current_trust: float) -> None:
             )
 
 
-def load_run_history(limit: int = 25) -> pd.DataFrame:
+def load_run_history(limit: int = 50) -> pd.DataFrame:
     """Fetches recent profiling runs ordered chronologically."""
     _init_db()
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         df = pd.read_sql_query(
             f"SELECT run_timestamp, dataset_name, row_count, completeness_score, anomaly_count, trust_score, status FROM profiler_runs ORDER BY id DESC LIMIT {int(limit)}",
             conn,

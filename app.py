@@ -36,6 +36,7 @@ from zk_proof import generate_zk_commitment, verify_zk_commitment
 from optimal_transport import compute_sinkhorn_wasserstein
 from conformal_engine import run_conformal_calibration
 from topology_audit import compute_topological_betti_numbers
+from safe_io import load_extreme_file
 
 st.set_page_config(page_title="Autonomous Data Quality & Anomaly Profiler", layout="wide")
 
@@ -61,12 +62,12 @@ st.markdown(
     </style>
     <div class="hero-header">
         <h1>Automated Data Quality &amp; Anomaly Profiler</h1>
-        <p>Sinkhorn Optimal Transport • Conformal Prediction Guarantees • Persistent Homology TDA • Causal DAG • Counterfactual Repair • ZK-Proofs</p>
+        <p>Hardened Multi-Format Engine (CSV, Excel, Parquet, JSON) • Optimal Transport • Conformal UQ • TDA • Causal DAG • ZK-Proofs</p>
+        <span class="pill">500 MB Extreme-File Guard</span>
         <span class="pill">Sinkhorn Optimal Transport</span>
         <span class="pill">Conformal UQ Guarantees</span>
         <span class="pill">Topological Betti Numbers</span>
         <span class="pill">Causal DAG &amp; Counterfactuals</span>
-        <span class="pill">Benford &amp; Graph Forensics</span>
         <span class="pill">DP Twin &amp; ZK-SLA Proof</span>
     </div>
     """,
@@ -77,36 +78,58 @@ st.markdown(
 st.sidebar.header("Control Center")
 use_demo = st.sidebar.toggle("Load Built-in Demo Dataset (`data/*.csv`)", value=True)
 contamination = st.sidebar.slider("Isolation Forest Contamination", min_value=0.01, max_value=0.15, value=0.03, step=0.01)
+max_rows_cap = st.sidebar.select_slider("Extreme-File Row Sample Cap", options=[10_000, 25_000, 50_000, 100_000], value=50_000)
 st.sidebar.divider()
 st.sidebar.markdown("**Author:** Vishal Singh (`Gf202346545`)")
 st.sidebar.markdown("**GitHub:** `vishalthakur05/data-quality-profiler`")
 
+SUPPORTED_TYPES = ["csv", "tsv", "txt", "xlsx", "xls", "parquet", "json"]
 col1, col2 = st.columns(2)
-base_file = col1.file_uploader("Upload Custom Baseline CSV (Optional)", type=["csv"])
-curr_file = col2.file_uploader("Upload Custom Current CSV (Optional)", type=["csv"])
+base_file = col1.file_uploader("Upload Custom Baseline (CSV, Excel, Parquet, JSON)", type=SUPPORTED_TYPES)
+curr_file = col2.file_uploader("Upload Custom Current (CSV, Excel, Parquet, JSON)", type=SUPPORTED_TYPES)
 
 curr_df = None
 base_df = None
 dataset_label = "current.csv"
+io_warnings = []
 
 if curr_file is not None:
-    curr_df = pd.read_csv(curr_file)
+    curr_df, c_notes = load_extreme_file(curr_file, curr_file.name, max_rows=max_rows_cap)
     dataset_label = curr_file.name
+    io_warnings.extend([f"[Current] {n}" for n in c_notes])
     if base_file is not None:
-        base_df = pd.read_csv(base_file)
+        base_df, b_notes = load_extreme_file(base_file, base_file.name, max_rows=max_rows_cap)
+        io_warnings.extend([f"[Baseline] {n}" for n in b_notes])
 elif use_demo and Path("data/current.csv").exists():
-    curr_df = pd.read_csv("data/current.csv")
+    curr_df, c_notes = load_extreme_file("data/current.csv", "data/current.csv", max_rows=max_rows_cap)
     dataset_label = "data/current.csv (Built-in Demo)"
+    io_warnings.extend(c_notes)
     if Path("data/baseline.csv").exists():
-        base_df = pd.read_csv("data/baseline.csv")
+        base_df, b_notes = load_extreme_file("data/baseline.csv", "data/baseline.csv", max_rows=max_rows_cap)
+        io_warnings.extend(b_notes)
 
-if curr_df is not None:
-    ref_df = base_df if base_df is not None else curr_df
+for note in io_warnings:
+    st.warning(note)
+
+if curr_df is not None and not curr_df.empty:
+    ref_df = base_df if (base_df is not None and not base_df.empty) else curr_df
 
     quality = run_quality_checks(curr_df)
-    anomalies = detect_anomalies(curr_df, contamination=contamination)
-    drift = detect_drift(base_df, curr_df) if base_df is not None else {}
-    schema = validate_schema(base_df, curr_df) if base_df is not None else None
+    try:
+        anomalies = detect_anomalies(curr_df, contamination=contamination)
+    except Exception:
+        anomalies = {"anomaly_count": 0, "anomaly_pct": 0.0, "flagged_records": []}
+
+    try:
+        drift = detect_drift(base_df, curr_df) if (base_df is not None and not base_df.empty) else {}
+    except Exception:
+        drift = {}
+
+    try:
+        schema = validate_schema(base_df, curr_df) if (base_df is not None and not base_df.empty) else None
+    except Exception:
+        schema = None
+
     trust = compute_trust_score(quality, drift, anomalies, schema)
     pii_findings, masked_df = scan_and_mask_pii(curr_df)
     insights = explain_findings(
@@ -138,7 +161,7 @@ if curr_df is not None:
         )
 
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Total Rows", quality["row_count"])
+        m1.metric("Total Rows", f"{quality['row_count']:,}")
         m2.metric("Completeness", f"{quality['completeness_score']}%")
         m3.metric("Anomalies", f"{anomalies['anomaly_count']} ({anomalies['anomaly_pct']}%)")
         m4.metric("High-Drift Cols", high_drift_count)
@@ -231,27 +254,28 @@ if curr_df is not None:
         st.markdown("#### Column Quality & Missingness Profile")
         st.dataframe(pd.DataFrame(quality["columns"]).T, width="stretch")
 
-        if base_df is not None:
+        if base_df is not None and not base_df.empty:
             if schema and not schema["is_compatible"]:
                 st.warning(f"Schema Mismatch Detected: {schema}")
 
-            st.markdown("#### Statistical Data Drift (Baseline vs. Current)")
-            drift_rows = []
-            for col, info in drift.items():
-                row = {
-                    "column": col,
-                    "type": info["type"],
-                    "severity": info["severity"],
-                    "drift_detected": info["drift_detected"],
-                }
-                if info["type"] == "numerical":
-                    row["psi"] = info["psi"]
-                    row["ks_statistic"] = info["ks_statistic"]
-                    row["p_value"] = info["p_value"]
-                else:
-                    row["js_divergence"] = info["js_divergence"]
-                drift_rows.append(row)
-            st.dataframe(pd.DataFrame(drift_rows), width="stretch")
+            if drift:
+                st.markdown("#### Statistical Data Drift (Baseline vs. Current)")
+                drift_rows = []
+                for col, info in drift.items():
+                    row = {
+                        "column": col,
+                        "type": info["type"],
+                        "severity": info["severity"],
+                        "drift_detected": info["drift_detected"],
+                    }
+                    if info["type"] == "numerical":
+                        row["psi"] = info["psi"]
+                        row["ks_statistic"] = info["ks_statistic"]
+                        row["p_value"] = info["p_value"]
+                    else:
+                        row["js_divergence"] = info["js_divergence"]
+                    drift_rows.append(row)
+                st.dataframe(pd.DataFrame(drift_rows), width="stretch")
 
             shared_cols = [c for c in curr_df.columns if c in base_df.columns]
             if shared_cols:
@@ -261,15 +285,15 @@ if curr_df is not None:
                     if not bins_df.empty:
                         st.bar_chart(bins_df)
                 else:
-                    base_counts = base_df[selected_col].value_counts(normalize=True).rename("Baseline")
-                    curr_counts = curr_df[selected_col].value_counts(normalize=True).rename("Current")
+                    base_counts = base_df[selected_col].value_counts(normalize=True).head(25).rename("Baseline")
+                    curr_counts = curr_df[selected_col].value_counts(normalize=True).head(25).rename("Current")
                     st.bar_chart(pd.concat([base_counts, curr_counts], axis=1).fillna(0))
 
         st.markdown("#### Multivariate Anomalies (2D Scatter & Flagged Records)")
         scatter_res = build_anomaly_scatter_df(curr_df, anomalies.get("flagged_records", []))
         if scatter_res is not None:
             plot_df, x_col, y_col = scatter_res
-            st.scatter_chart(plot_df, x=x_col, y=y_col, color="Status")
+            st.scatter_chart(plot_df.head(5000), x=x_col, y=y_col, color="Status")
 
         if anomalies["flagged_records"]:
             st.dataframe(pd.DataFrame(anomalies["flagged_records"]), width="stretch")
@@ -280,24 +304,18 @@ if curr_df is not None:
 
     with tab_frontier:
         st.markdown("#### Entropic Sinkhorn-Knopp Optimal Transport (Multivariate Wasserstein Drift)")
-        st.caption(
-            "Computes the minimum geometric transport energy required to morph the entire baseline point cloud into the current batch."
-        )
-        if base_df is not None:
+        if base_df is not None and not base_df.empty:
             ot_res = compute_sinkhorn_wasserstein(base_df, curr_df)
             ot1, ot2 = st.columns(2)
             ot1.metric("Sinkhorn Wasserstein-2 Distance", ot_res["wasserstein_cost"])
             ot2.metric("Geometric Manifold Verdict", ot_res["verdict"])
         else:
-            st.info("Enable built-in demo dataset or upload `baseline.csv` to compute Optimal Transport distance.")
+            st.info("Enable built-in demo dataset or upload a baseline dataset to compute Optimal Transport distance.")
 
         st.divider()
         st.markdown("#### Distribution-Free Split Conformal Prediction Calibrator")
-        st.caption(
-            "Provides finite-sample statistical coverage guarantees and calibrated conformal p-values for every record."
-        )
         alpha_val = st.slider("Conformal Significance Level (Alpha — e.g. 0.05 = 95% Coverage Guarantee)", 0.01, 0.20, 0.05, 0.01)
-        if base_df is not None:
+        if base_df is not None and not base_df.empty:
             conf_summary, conf_df = run_conformal_calibration(base_df, curr_df, alpha=alpha_val)
             if conf_summary:
                 cc1, cc2, cc3, cc4 = st.columns(4)
@@ -306,12 +324,11 @@ if curr_df is not None:
                 cc3.metric("Conformal Threshold", conf_summary["conformal_threshold"])
                 cc4.metric("Conformal Rejection Rate", f"{conf_summary['empirical_rejection_pct']}%")
                 st.dataframe(conf_df, width="stretch")
+            else:
+                st.info("Insufficient numeric columns or rows for conformal calibration.")
 
         st.divider()
         st.markdown("#### Topological Data Analysis (TDA) — Vietoris-Rips Betti Numbers")
-        st.caption(
-            "Measures connected clusters (Betti-0), 1D topological loops/voids (Betti-1), and Euler characteristic of the data manifold."
-        )
         tda_res = compute_topological_betti_numbers(curr_df)
         tc1, tc2, tc3, tc4 = st.columns(4)
         tc1.metric("Betti-0 (Clusters)", tda_res["betti_0"])
@@ -389,7 +406,7 @@ if curr_df is not None:
 
         st.divider()
         st.markdown("#### Correlation-Graph Structural Fracture & Shannon Information Entropy")
-        if base_df is not None:
+        if base_df is not None and not base_df.empty:
             graph_res = detect_correlation_fractures(base_df, curr_df)
             st.metric("Frobenius Correlation Fracture Score", graph_res["frobenius_fracture"])
             if graph_res["fractured_pairs"]:
@@ -428,7 +445,7 @@ if curr_df is not None:
 
     with tab_ml:
         st.markdown("#### Downstream ML Model Degradation Simulator")
-        if base_df is not None:
+        if base_df is not None and not base_df.empty:
             ml_res = simulate_downstream_ml_impact(base_df, curr_df)
             if ml_res:
                 mc1, mc2, mc3 = st.columns(3)
@@ -437,9 +454,9 @@ if curr_df is not None:
                 mc3.metric("Performance Degradation", f"{ml_res['degradation_pct']}%", delta=f"{-ml_res['degradation_pct']}%")
                 st.info(f"Surrogate model predicting `{ml_res['target_column']}` from `{', '.join(ml_res['features_used'])}`.")
             else:
-                st.warning("Insufficient shared columns or rows to run downstream ML simulation.")
+                st.warning("Insufficient shared numeric features or rows to run downstream ML simulation.")
         else:
-            st.info("Enable the built-in demo dataset or upload `baseline.csv` to simulate downstream ML degradation.")
+            st.info("Enable the built-in demo dataset or upload a baseline dataset to simulate downstream ML degradation.")
 
     with tab_sql:
         st.markdown("#### In-Browser SQL Slice & Anomaly Explorer")
@@ -477,7 +494,10 @@ if curr_df is not None:
         if st.button("Run Auto-Remediation Now"):
             cleaned_df, audit_log = auto_remediate(curr_df, drop_duplicates=c_dup, impute_missing=c_imp, cap_outliers=c_cap)
             cleaned_quality = run_quality_checks(cleaned_df)
-            cleaned_anomalies = detect_anomalies(cleaned_df, contamination=contamination)
+            try:
+                cleaned_anomalies = detect_anomalies(cleaned_df, contamination=contamination)
+            except Exception:
+                cleaned_anomalies = {"anomaly_count": 0, "anomaly_pct": 0.0, "flagged_records": []}
             cleaned_trust = compute_trust_score(cleaned_quality, {}, cleaned_anomalies)
 
             st.success(f"Applied {len(audit_log)} repair action(s)! Trust Score jumped: {trust['score']} -> {cleaned_trust['score']} / 100")
@@ -566,4 +586,4 @@ if curr_df is not None:
             else:
                 st.error("Failed to send alert. Verify your webhook URL.")
 else:
-    st.info("Enable 'Load Built-in Demo Dataset' in the sidebar or upload your own CSV files above.")
+    st.info("Enable 'Load Built-in Demo Dataset' in the sidebar or upload any CSV, Excel, Parquet, or JSON file above.")
