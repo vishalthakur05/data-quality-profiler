@@ -14,11 +14,13 @@ from chaos import inject_chaos
 from remediator import auto_remediate
 from html_reporter import build_html_report
 from trust_score import compute_trust_score
+from copilot import answer_data_question
+from visualizer import build_numeric_comparison_bins, build_anomaly_scatter_df
 
 st.set_page_config(page_title="Automated Data Quality & Anomaly Profiler", layout="wide")
 
 st.title("Automated Data Quality & Anomaly Profiler")
-st.caption("B.Tech CSE (AI) Final-Year Capstone | Drift Detection, Auto-Contracts, Self-Healing Remediation & Chaos Sandbox")
+st.caption("B.Tech CSE (AI) Final-Year Capstone | Interactive Data Observability, Copilot Q&A, Self-Healing & Chaos Sandbox")
 
 # Sidebar Controls + 1-Click Instant Demo Mode
 st.sidebar.header("Profiler Controls")
@@ -60,7 +62,7 @@ if curr_df is not None:
         anomaly_count=anomalies["anomaly_count"],
     )
 
-    # Eye-Catching Composite Data Trust Score Banner
+    # Composite Data Trust Score Banner
     st.markdown(
         f"""
         <div style="padding:18px 24px; border-radius:10px; border-left:8px solid {trust['color']};
@@ -90,6 +92,16 @@ if curr_df is not None:
         mime="text/html",
     )
 
+    # Interactive "Ask Your Data" Copilot Bar
+    st.subheader("Ask Your Data — Interactive Observability Copilot")
+    q_col1, q_col2 = st.columns([4, 1])
+    user_question = q_col1.text_input(
+        "Ask a question about drift, missing values, anomalies, or deployment readiness:",
+        placeholder="e.g., Which column drifted the most? or Is this dataset safe to deploy?",
+    )
+    if user_question:
+        st.info(answer_data_question(user_question, curr_df, quality, drift, anomalies, trust))
+
     st.subheader("1. Column Quality & Missingness Profile")
     st.dataframe(pd.DataFrame(quality["columns"]).T, width="stretch")
 
@@ -97,7 +109,7 @@ if curr_df is not None:
         if schema and not schema["is_compatible"]:
             st.warning(f"Schema Mismatch Detected: {schema}")
 
-        st.subheader("2. Data Drift Analysis (Baseline vs. Current)")
+        st.subheader("2. Data Drift Analysis & Distribution Overlay (Baseline vs. Current)")
         drift_rows = []
         for col, info in drift.items():
             row = {
@@ -117,22 +129,23 @@ if curr_df is not None:
 
         shared_cols = [c for c in curr_df.columns if c in base_df.columns]
         if shared_cols:
-            selected_col = st.selectbox("Inspect Distribution Shift for Column:", shared_cols)
+            selected_col = st.selectbox("Visualize Distribution Shift for Column:", shared_cols)
             if pd.api.types.is_numeric_dtype(curr_df[selected_col]):
-                comp_df = pd.DataFrame({
-                    "Baseline Mean": [round(float(base_df[selected_col].mean()), 2)],
-                    "Current Mean": [round(float(curr_df[selected_col].mean()), 2)],
-                    "Baseline Median": [round(float(base_df[selected_col].median()), 2)],
-                    "Current Median": [round(float(curr_df[selected_col].median()), 2)],
-                })
-                st.dataframe(comp_df, width="stretch")
+                bins_df = build_numeric_comparison_bins(base_df[selected_col], curr_df[selected_col])
+                if not bins_df.empty:
+                    st.bar_chart(bins_df)
             else:
                 base_counts = base_df[selected_col].value_counts(normalize=True).rename("Baseline")
                 curr_counts = curr_df[selected_col].value_counts(normalize=True).rename("Current")
                 dist_chart_df = pd.concat([base_counts, curr_counts], axis=1).fillna(0)
                 st.bar_chart(dist_chart_df)
 
-    st.subheader("3. Multivariate Anomalies (Isolation Forest + Feature Attribution)")
+    st.subheader("3. Multivariate Anomalies (Isolation Forest + Scatter Map)")
+    scatter_res = build_anomaly_scatter_df(curr_df, anomalies.get("flagged_records", []))
+    if scatter_res is not None:
+        plot_df, x_col, y_col = scatter_res
+        st.scatter_chart(plot_df, x=x_col, y=y_col, color="Status")
+
     if anomalies["flagged_records"]:
         st.dataframe(pd.DataFrame(anomalies["flagged_records"]), width="stretch")
     else:
@@ -166,7 +179,10 @@ if curr_df is not None:
             cleaned_anomalies = detect_anomalies(cleaned_df, contamination=contamination)
             cleaned_trust = compute_trust_score(cleaned_quality, {}, cleaned_anomalies)
 
-            st.success(f"Applied {len(audit_log)} repair action(s)! Post-Remediation Trust Score: {cleaned_trust['score']} / 100")
+            st.success(
+                f"Applied {len(audit_log)} repair action(s)! "
+                f"Trust Score jumped from {trust['score']} → {cleaned_trust['score']} / 100"
+            )
             if audit_log:
                 st.dataframe(pd.DataFrame(audit_log), width="stretch")
 
