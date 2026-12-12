@@ -37,8 +37,41 @@ from optimal_transport import compute_sinkhorn_wasserstein
 from conformal_engine import run_conformal_calibration
 from topology_audit import compute_topological_betti_numbers
 from safe_io import load_extreme_file
+from scale_engine import fingerprint_dataframe, run_parallel_batch_profile
 
 st.set_page_config(page_title="Autonomous Data Quality & Anomaly Profiler", layout="wide")
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def cached_core_analysis(curr_hash: str, base_hash: str, curr_df: pd.DataFrame, base_df: pd.DataFrame | None, contamination: float):
+    """Caches heavy profiling computations across concurrent user interactions."""
+    ref_df = base_df if (base_df is not None and not base_df.empty) else curr_df
+    quality = run_quality_checks(curr_df)
+    try:
+        anomalies = detect_anomalies(curr_df, contamination=contamination)
+    except Exception:
+        anomalies = {"anomaly_count": 0, "anomaly_pct": 0.0, "flagged_records": []}
+
+    try:
+        drift = detect_drift(base_df, curr_df) if (base_df is not None and not base_df.empty) else {}
+    except Exception:
+        drift = {}
+
+    try:
+        schema = validate_schema(base_df, curr_df) if (base_df is not None and not base_df.empty) else None
+    except Exception:
+        schema = None
+
+    trust = compute_trust_score(quality, drift, anomalies, schema)
+    pii_findings, masked_df = scan_and_mask_pii(curr_df)
+    insights = explain_findings(
+        baseline_df=ref_df,
+        current_df=curr_df,
+        drift_results=drift,
+        anomaly_count=anomalies["anomaly_count"],
+    )
+    return quality, anomalies, drift, schema, trust, pii_findings, masked_df, insights
+
 
 # Enterprise Observability Hero Banner
 st.markdown(
@@ -62,13 +95,13 @@ st.markdown(
     </style>
     <div class="hero-header">
         <h1>Automated Data Quality &amp; Anomaly Profiler</h1>
-        <p>Hardened Multi-Format Engine (CSV, Excel, Parquet, JSON) • Optimal Transport • Conformal UQ • TDA • Causal DAG • ZK-Proofs</p>
+        <p>High-Concurrency Enterprise Edition • Parallel Multi-File Batch Engine • FastAPI REST Microservice • Cached Observability Suite</p>
+        <span class="pill">Multi-Worker Parallel Fleet</span>
+        <span class="pill">SHA-256 Cached Compute</span>
         <span class="pill">500 MB Extreme-File Guard</span>
-        <span class="pill">Sinkhorn Optimal Transport</span>
-        <span class="pill">Conformal UQ Guarantees</span>
-        <span class="pill">Topological Betti Numbers</span>
-        <span class="pill">Causal DAG &amp; Counterfactuals</span>
-        <span class="pill">DP Twin &amp; ZK-SLA Proof</span>
+        <span class="pill">FastAPI REST + Docker</span>
+        <span class="pill">Optimal Transport &amp; Conformal</span>
+        <span class="pill">Causal DAG &amp; ZK-Proofs</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -113,30 +146,11 @@ for note in io_warnings:
 
 if curr_df is not None and not curr_df.empty:
     ref_df = base_df if (base_df is not None and not base_df.empty) else curr_df
+    c_hash = fingerprint_dataframe(curr_df)
+    b_hash = fingerprint_dataframe(base_df) if (base_df is not None and not base_df.empty) else "none"
 
-    quality = run_quality_checks(curr_df)
-    try:
-        anomalies = detect_anomalies(curr_df, contamination=contamination)
-    except Exception:
-        anomalies = {"anomaly_count": 0, "anomaly_pct": 0.0, "flagged_records": []}
-
-    try:
-        drift = detect_drift(base_df, curr_df) if (base_df is not None and not base_df.empty) else {}
-    except Exception:
-        drift = {}
-
-    try:
-        schema = validate_schema(base_df, curr_df) if (base_df is not None and not base_df.empty) else None
-    except Exception:
-        schema = None
-
-    trust = compute_trust_score(quality, drift, anomalies, schema)
-    pii_findings, masked_df = scan_and_mask_pii(curr_df)
-    insights = explain_findings(
-        baseline_df=ref_df,
-        current_df=curr_df,
-        drift_results=drift,
-        anomaly_count=anomalies["anomaly_count"],
+    quality, anomalies, drift, schema, trust, pii_findings, masked_df, insights = cached_core_analysis(
+        c_hash, b_hash, curr_df, base_df, contamination
     )
 
     high_drift_count = sum(1 for v in drift.values() if v.get("severity") == "HIGH")
@@ -221,9 +235,10 @@ if curr_df is not None and not curr_df.empty:
 
     st.divider()
 
-    # 12-Tab Full Autonomous & Frontier Research Observability Suite
+    # 13-Tab Enterprise Fleet & Autonomous Observability Suite
     (
         tab_overview,
+        tab_fleet,
         tab_frontier,
         tab_causal_etl,
         tab_counterfactual,
@@ -237,17 +252,18 @@ if curr_df is not None and not curr_df.empty:
         tab_history_chaos,
     ) = st.tabs([
         "1. Drift & Anomalies",
-        "2. Optimal Transport & Conformal",
-        "3. Causal DAG, ETL & ZK",
-        "4. Counterfactual Repair",
-        "5. Benford & Graph",
-        "6. Bias & Synthetic Twin",
-        "7. ML Impact",
-        "8. SQL Explorer",
-        "9. PII Guard",
-        "10. Auto-Cleaner",
-        "11. Contracts & Pytest",
-        "12. History & Chaos",
+        "2. Parallel Fleet & API",
+        "3. Optimal Transport & Conformal",
+        "4. Causal DAG, ETL & ZK",
+        "5. Counterfactual Repair",
+        "6. Benford & Graph",
+        "7. Bias & Synthetic Twin",
+        "8. ML Impact",
+        "9. SQL Explorer",
+        "10. PII Guard",
+        "11. Auto-Cleaner",
+        "12. Contracts & Pytest",
+        "13. History & Chaos",
     ])
 
     with tab_overview:
@@ -301,6 +317,32 @@ if curr_df is not None and not curr_df.empty:
         st.markdown("#### Plain-English Root-Cause Diagnostics")
         for item in insights:
             st.markdown(f"- {item}")
+
+    with tab_fleet:
+        st.markdown("#### Multi-File Parallel Fleet Profiler (ThreadPoolExecutor)")
+        st.caption("Upload 2 to 50+ datasets simultaneously to audit your entire company data lake in parallel across CPU workers.")
+        batch_files = st.file_uploader(
+            "Select Multiple Datasets to Profile Concurrently:",
+            type=SUPPORTED_TYPES,
+            accept_multiple_files=True,
+        )
+        if batch_files:
+            with st.spinner(f"Profiling {len(batch_files)} dataset(s) across parallel workers..."):
+                fleet_df = run_parallel_batch_profile(batch_files, base_df=base_df, contamination=contamination)
+            st.success(f"Completed parallel fleet audit of {len(fleet_df)} dataset(s)!")
+            st.dataframe(fleet_df, width="stretch")
+
+        st.divider()
+        st.markdown("#### Company REST API & Docker Deployment Commands")
+        st.caption("Integrate automated profiling directly into Airflow, Spark, Kafka, or CI/CD pipelines using the included FastAPI server:")
+        st.code(
+            "# Run multi-worker production REST API (4 concurrent workers)\n"
+            "uvicorn api_server:app --host 0.0.0.0 --port 8000 --workers 4\n\n"
+            "# Or deploy via Docker\n"
+            "docker build -t data-quality-profiler .\n"
+            "docker run -p 8501:8501 data-quality-profiler",
+            language="bash",
+        )
 
     with tab_frontier:
         st.markdown("#### Entropic Sinkhorn-Knopp Optimal Transport (Multivariate Wasserstein Drift)")
