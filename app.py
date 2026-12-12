@@ -19,20 +19,24 @@ from visualizer import build_numeric_comparison_bins, build_anomaly_scatter_df
 from counterfactuals import explain_counterfactuals
 from forensics import run_benford_forensics
 from ml_impact import simulate_downstream_ml_impact
+from graph_drift import detect_correlation_fractures
+from entropy_profiler import profile_information_entropy
+from lineage_seal import generate_lineage_certificate
+from test_synth import synthesize_pytest_code
 
-st.set_page_config(page_title="DataPulse AI | Autonomous Data Quality & Anomaly Profiler", layout="wide")
+st.set_page_config(page_title="Autonomous Data Quality & Anomaly Profiler", layout="wide")
 
-# Custom Enterprise Observability CSS
+# Custom Enterprise Observability Header
 st.markdown(
     """
     <style>
     .hero-header {
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #0f766e 100%);
+        background: linear-gradient(135deg, #090d16 0%, #1e293b 55%, #0f766e 100%);
         padding: 24px 28px;
         border-radius: 14px;
         color: #f8fafc;
         margin-bottom: 18px;
-        border: 1px solid rgba(255,255,255,0.08);
+        border: 1px solid rgba(255,255,255,0.10);
     }
     .hero-header h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; }
     .hero-header p { margin: 6px 0 0 0; font-size: 14px; color: #cbd5e1; }
@@ -44,12 +48,12 @@ st.markdown(
     </style>
     <div class="hero-header">
         <h1>Automated Data Quality &amp; Anomaly Profiler</h1>
-        <p>Autonomous Observability • Counterfactual Outlier Repair • Benford Forensics • Downstream ML Impact Simulation</p>
+        <p>Full-Spectrum Observability • Counterfactual Outlier Repair • Benford Forensics • Correlation-Graph Fracture • SHA-256 Lineage</p>
         <span class="pill">PSI / KS / JS Drift</span>
-        <span class="pill">Isolation Forest + Counterfactuals</span>
-        <span class="pill">Benford's Law Forensics</span>
-        <span class="pill">Zero-Config YAML Contracts</span>
-        <span class="pill">Self-Healing Remediation</span>
+        <span class="pill">Counterfactual Isolation Forest</span>
+        <span class="pill">Benford's Law &amp; Shannon Entropy</span>
+        <span class="pill">Correlation Graph Fracture</span>
+        <span class="pill">SHA-256 Lineage &amp; Pytest Synth</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -61,7 +65,7 @@ use_demo = st.sidebar.toggle("Load Built-in Demo Dataset (`data/*.csv`)", value=
 contamination = st.sidebar.slider("Isolation Forest Contamination", min_value=0.01, max_value=0.15, value=0.03, step=0.01)
 st.sidebar.divider()
 st.sidebar.markdown("**Author:** Vishal Singh (`Gf202346545`)")
-st.sidebar.markdown("**Repo:** `vishalthakur05/data-quality-profiler`")
+st.sidebar.markdown("**GitHub:** `vishalthakur05/data-quality-profiler`")
 
 col1, col2 = st.columns(2)
 base_file = col1.file_uploader("Upload Custom Baseline CSV (Optional)", type=["csv"])
@@ -121,12 +125,21 @@ if curr_df is not None:
     high_drift_count = sum(1 for v in drift.values() if v.get("severity") == "HIGH")
     m5.metric("High-Drift Cols", high_drift_count)
 
+    # Dual Export Action Bar: HTML Audit Report + Cryptographic SHA-256 Lineage Certificate
+    exp1, exp2 = st.columns(2)
     html_report = build_html_report(dataset_label, quality, drift, anomalies, insights)
-    st.download_button(
-        label="Export Executive HTML Audit Report",
+    exp1.download_button(
+        label="Download Executive HTML Audit Report",
         data=html_report,
         file_name="data_quality_audit_report.html",
         mime="text/html",
+    )
+    lineage_cert = generate_lineage_certificate(dataset_label, curr_df, trust, quality, base_df)
+    exp2.download_button(
+        label="Download SHA-256 Lineage & Governance Certificate (.json)",
+        data=lineage_cert,
+        file_name="data_lineage_certificate.json",
+        mime="application/json",
     )
 
     # Interactive "Ask Your Data" Copilot with 1-Click Preset Chips
@@ -152,23 +165,25 @@ if curr_df is not None:
 
     st.divider()
 
-    # 7-Tab Full Observability & Frontier Analytics Suite
+    # 8-Tab Full Observability, Forensics & Frontier Analytics Suite
     (
         tab_overview,
         tab_counterfactual,
         tab_benford,
+        tab_graph_entropy,
         tab_ml,
         tab_clean,
         tab_contract,
         tab_chaos,
     ) = st.tabs([
         "1. Drift & Anomaly Visuals",
-        "2. Counterfactual Outlier Repair",
-        "3. Benford Fraud Forensics",
-        "4. Downstream ML Impact",
-        "5. Self-Healing Cleaner",
-        "6. Zero-Config Contracts",
-        "7. Chaos Sandbox & Alerts",
+        "2. Counterfactual Repair",
+        "3. Benford Forensics",
+        "4. Graph Fracture & Entropy",
+        "5. Downstream ML Impact",
+        "6. Self-Healing Cleaner",
+        "7. Contracts & Pytest Synth",
+        "8. Chaos Sandbox & Alerts",
     ])
 
     with tab_overview:
@@ -247,6 +262,31 @@ if curr_df is not None:
         else:
             st.info("No multi-order numeric columns with >= 50 rows eligible for Benford's Law analysis.")
 
+    with tab_graph_entropy:
+        st.markdown("#### Correlation-Graph Structural Fracture Detector")
+        st.caption(
+            "Detects hidden relational corruption where individual column histograms look normal, but inter-column correlations have fractured."
+        )
+        if base_df is not None:
+            graph_res = detect_correlation_fractures(base_df, curr_df)
+            st.metric("Frobenius Correlation Fracture Score", graph_res["frobenius_fracture"])
+            if graph_res["fractured_pairs"]:
+                st.warning(f"Detected {len(graph_res['fractured_pairs'])} fractured feature pair(s):")
+                st.dataframe(pd.DataFrame(graph_res["fractured_pairs"]), width="stretch")
+            else:
+                st.success("All pairwise feature correlations remain structurally intact.")
+        else:
+            st.info("Enable built-in demo dataset or upload `baseline.csv` to compare correlation graphs.")
+
+        st.divider()
+        st.markdown("#### Shannon Information Entropy & LZ77 Compression Complexity")
+        st.caption(
+            "Measures bit-level information density and zlib compression ratio per column to catch hidden repetitive padding or bot-generated strings."
+        )
+        entropy_rows = profile_information_entropy(curr_df)
+        if entropy_rows:
+            st.dataframe(pd.DataFrame(entropy_rows), width="stretch")
+
     with tab_ml:
         st.markdown("#### Downstream ML Model Degradation Simulator")
         st.caption(
@@ -293,14 +333,14 @@ if curr_df is not None:
             )
 
     with tab_contract:
-        st.markdown("#### Zero-Config YAML Data Contracts")
-        c1, c2 = st.columns(2)
-        if c1.button("Learn Contract from Baseline"):
+        st.markdown("#### Zero-Config YAML Data Contracts & Automated Pytest Generator")
+        c1, c2, c3 = st.columns(3)
+        if c1.button("1. Learn YAML Contract"):
             contract = generate_contract(ref_df, "data_contract.yaml")
             st.success("Generated data_contract.yaml")
             st.code(yaml.safe_dump(contract, sort_keys=False), language="yaml")
 
-        if c2.button("Validate Current Dataset Against Contract"):
+        if c2.button("2. Validate Against Contract"):
             try:
                 violations = validate_contract(curr_df, "data_contract.yaml")
                 if not violations:
@@ -309,7 +349,18 @@ if curr_df is not None:
                     st.error(f"{len(violations)} contract violation(s) detected:")
                     st.dataframe(pd.DataFrame(violations), width="stretch")
             except FileNotFoundError:
-                st.warning("Click 'Learn Contract from Baseline' first to generate data_contract.yaml.")
+                st.warning("Click '1. Learn YAML Contract' first to generate data_contract.yaml.")
+
+        if c3.button("3. Synthesize Pytest CI Suite"):
+            pytest_code = synthesize_pytest_code(ref_df)
+            st.success("Synthesized standalone pytest validation script:")
+            st.code(pytest_code, language="python")
+            st.download_button(
+                label="Download test_data_quality.py",
+                data=pytest_code,
+                file_name="test_data_quality.py",
+                mime="text/x-python",
+            )
 
     with tab_chaos:
         st.markdown("#### Interactive Chaos & Drift Sandbox")
