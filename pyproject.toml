@@ -1,5 +1,5 @@
 ﻿[build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Enterprise data observability, drift detection, optimal transport, conformal UQ, and self-healing quality profiler."
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = "MIT"
 authors = [
     {name = "Vishal Singh", email = "vishalthakur80911@gmail.com"}
 ]
