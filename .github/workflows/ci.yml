@@ -1,0 +1,27 @@
+﻿name: Data Quality Profiler CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Run Smoke Tests
+        run: pytest -v
+      - name: Verify Contract Learning & Strict Gate
+        run: |
+          python main.py --baseline data/baseline.csv --learn
+          python main.py --baseline data/baseline.csv --current data/current.csv --contract data_contract.yaml

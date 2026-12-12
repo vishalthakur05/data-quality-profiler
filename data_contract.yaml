@@ -1,0 +1,30 @@
+dataset_info:
+  row_count: 1000
+  column_count: 4
+columns:
+  age:
+    dtype: float64
+    max_null_rate: 0.02
+    min: 0.34
+    max: 65.86
+    mean: 34.768
+  income:
+    dtype: float64
+    max_null_rate: 0.02
+    min: 16274.157
+    max: 102125.193
+    mean: 59023.4597
+  credit_score:
+    dtype: float64
+    max_null_rate: 0.02
+    min: 534.4
+    max: 865.6
+    mean: 701.534
+  region:
+    dtype: str
+    max_null_rate: 0.02
+    allowed_values:
+    - West
+    - East
+    - North
+    - South
