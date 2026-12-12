@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import streamlit as st
 import pandas as pd
 import yaml
@@ -29,6 +30,12 @@ from run_ledger import log_profiler_run, seed_7day_history, load_run_history
 from nutrition_label import generate_nutrition_label_svg
 from bias_auditor import audit_demographic_bias
 from synth_twin import generate_synthetic_twin
+from causal_discovery import discover_causal_dag
+from etl_codegen import synthesize_etl_script
+from zk_proof import generate_zk_commitment, verify_zk_commitment
+from optimal_transport import compute_sinkhorn_wasserstein
+from conformal_engine import run_conformal_calibration
+from topology_audit import compute_topological_betti_numbers
 
 st.set_page_config(page_title="Autonomous Data Quality & Anomaly Profiler", layout="wide")
 
@@ -37,7 +44,7 @@ st.markdown(
     """
     <style>
     .hero-header {
-        background: linear-gradient(135deg, #090d16 0%, #1e293b 55%, #0f766e 100%);
+        background: linear-gradient(135deg, #090d16 0%, #1e293b 50%, #0f766e 100%);
         padding: 24px 28px;
         border-radius: 14px;
         color: #f8fafc;
@@ -54,13 +61,13 @@ st.markdown(
     </style>
     <div class="hero-header">
         <h1>Automated Data Quality &amp; Anomaly Profiler</h1>
-        <p>Autonomous Observability • FDA-Style Dataset Nutrition Labels • Counterfactual Repair • Ethical AI Bias Audit • DP Synthetic Twins</p>
-        <span class="pill">Dataset Nutrition Label SVG</span>
-        <span class="pill">Counterfactual Isolation Forest</span>
+        <p>Sinkhorn Optimal Transport • Conformal Prediction Guarantees • Persistent Homology TDA • Causal DAG • Counterfactual Repair • ZK-Proofs</p>
+        <span class="pill">Sinkhorn Optimal Transport</span>
+        <span class="pill">Conformal UQ Guarantees</span>
+        <span class="pill">Topological Betti Numbers</span>
+        <span class="pill">Causal DAG &amp; Counterfactuals</span>
         <span class="pill">Benford &amp; Graph Forensics</span>
-        <span class="pill">Ethical AI Bias Auditor</span>
-        <span class="pill">Differential Privacy Twin</span>
-        <span class="pill">Live SQL &amp; SHA-256 Lineage</span>
+        <span class="pill">DP Twin &amp; ZK-SLA Proof</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -191,9 +198,11 @@ if curr_df is not None:
 
     st.divider()
 
-    # 10-Tab Complete Observability, Forensics, Ethical AI & Synthetic Twin Suite
+    # 12-Tab Full Autonomous & Frontier Research Observability Suite
     (
         tab_overview,
+        tab_frontier,
+        tab_causal_etl,
         tab_counterfactual,
         tab_forensics,
         tab_bias_synth,
@@ -205,15 +214,17 @@ if curr_df is not None:
         tab_history_chaos,
     ) = st.tabs([
         "1. Drift & Anomalies",
-        "2. Counterfactual Repair",
-        "3. Benford & Graph",
-        "4. Bias & Synthetic Twin",
-        "5. ML Impact",
-        "6. SQL Explorer",
-        "7. PII Guard",
-        "8. Auto-Cleaner",
-        "9. Contracts & Pytest",
-        "10. History & Chaos",
+        "2. Optimal Transport & Conformal",
+        "3. Causal DAG, ETL & ZK",
+        "4. Counterfactual Repair",
+        "5. Benford & Graph",
+        "6. Bias & Synthetic Twin",
+        "7. ML Impact",
+        "8. SQL Explorer",
+        "9. PII Guard",
+        "10. Auto-Cleaner",
+        "11. Contracts & Pytest",
+        "12. History & Chaos",
     ])
 
     with tab_overview:
@@ -267,6 +278,96 @@ if curr_df is not None:
         for item in insights:
             st.markdown(f"- {item}")
 
+    with tab_frontier:
+        st.markdown("#### Entropic Sinkhorn-Knopp Optimal Transport (Multivariate Wasserstein Drift)")
+        st.caption(
+            "Computes the minimum geometric transport energy required to morph the entire baseline point cloud into the current batch."
+        )
+        if base_df is not None:
+            ot_res = compute_sinkhorn_wasserstein(base_df, curr_df)
+            ot1, ot2 = st.columns(2)
+            ot1.metric("Sinkhorn Wasserstein-2 Distance", ot_res["wasserstein_cost"])
+            ot2.metric("Geometric Manifold Verdict", ot_res["verdict"])
+        else:
+            st.info("Enable built-in demo dataset or upload `baseline.csv` to compute Optimal Transport distance.")
+
+        st.divider()
+        st.markdown("#### Distribution-Free Split Conformal Prediction Calibrator")
+        st.caption(
+            "Provides finite-sample statistical coverage guarantees and calibrated conformal p-values for every record."
+        )
+        alpha_val = st.slider("Conformal Significance Level (Alpha — e.g. 0.05 = 95% Coverage Guarantee)", 0.01, 0.20, 0.05, 0.01)
+        if base_df is not None:
+            conf_summary, conf_df = run_conformal_calibration(base_df, curr_df, alpha=alpha_val)
+            if conf_summary:
+                cc1, cc2, cc3, cc4 = st.columns(4)
+                cc1.metric("Guaranteed Coverage", f"{conf_summary['target_coverage_pct']}%")
+                cc2.metric("Calibration Holdout", conf_summary["calibration_samples"])
+                cc3.metric("Conformal Threshold", conf_summary["conformal_threshold"])
+                cc4.metric("Conformal Rejection Rate", f"{conf_summary['empirical_rejection_pct']}%")
+                st.dataframe(conf_df, width="stretch")
+
+        st.divider()
+        st.markdown("#### Topological Data Analysis (TDA) — Vietoris-Rips Betti Numbers")
+        st.caption(
+            "Measures connected clusters (Betti-0), 1D topological loops/voids (Betti-1), and Euler characteristic of the data manifold."
+        )
+        tda_res = compute_topological_betti_numbers(curr_df)
+        tc1, tc2, tc3, tc4 = st.columns(4)
+        tc1.metric("Betti-0 (Clusters)", tda_res["betti_0"])
+        tc2.metric("Betti-1 (Manifold Holes)", tda_res["betti_1"])
+        tc3.metric("Euler Characteristic", tda_res["euler_characteristic"])
+        tc4.metric("Manifold Status", tda_res["topology_status"])
+
+    with tab_causal_etl:
+        st.markdown("#### Directed Causal DAG Discovery (Partial-Correlation Inference)")
+        causal_edges, mermaid_dag = discover_causal_dag(ref_df)
+        if causal_edges:
+            st.dataframe(pd.DataFrame(causal_edges), width="stretch")
+            if mermaid_dag:
+                st.graphviz_chart(
+                    "digraph { rankdir=LR; "
+                    + " ".join(f'"{e["causal_driver"]}" -> "{e["downstream_effect"]}" [label="{e["direct_strength"]:+.2f}"];' for e in causal_edges)
+                    + " }"
+                )
+        else:
+            st.info("No strong direct causal edges detected above threshold.")
+
+        st.divider()
+        st.markdown("#### Autonomous Python ETL Pipeline Code Generator (`clean_pipeline.py`)")
+        etl_code = synthesize_etl_script(ref_df)
+        with st.expander("Preview Auto-Generated `clean_pipeline.py`"):
+            st.code(etl_code, language="python")
+        st.download_button(
+            label="Download Production ETL Script (clean_pipeline.py)",
+            data=etl_code,
+            file_name="clean_pipeline.py",
+            mime="text/x-python",
+        )
+
+        st.divider()
+        st.markdown("#### Zero-Knowledge Schema & SLA Proof Verifier")
+        zk_sla = st.slider("Max Allowed Missingness SLA (%)", 0.0, 25.0, 5.0, 0.5)
+        zk_c1, zk_c2 = st.columns(2)
+        with zk_c1:
+            proof_obj = generate_zk_commitment(curr_df, max_null_pct=zk_sla)
+            proof_str = json.dumps(proof_obj, indent=2)
+            st.code(proof_str, language="json")
+            st.download_button(
+                label="Download ZK Commitment Proof (.json)",
+                data=proof_str,
+                file_name="zk_sla_proof.json",
+                mime="application/json",
+            )
+        with zk_c2:
+            pasted_proof = st.text_area("Paste ZK Commitment JSON to Verify Against Current Data:", value=proof_str, height=180)
+            if st.button("Verify Zero-Knowledge Proof"):
+                ok, msg = verify_zk_commitment(curr_df, pasted_proof)
+                if ok:
+                    st.success(msg)
+                else:
+                    st.error(msg)
+
     with tab_counterfactual:
         st.markdown("#### Counterfactual Minimal-Change Anomaly Flipper")
         cf_rows = explain_counterfactuals(curr_df, anomalies.get("flagged_records", []), contamination=contamination)
@@ -302,7 +403,6 @@ if curr_df is not None:
 
     with tab_bias_synth:
         st.markdown("#### Ethical AI — Algorithmic Fairness & Disparate Impact (80%-Rule) Auditor")
-        st.caption("Evaluates representational balance and outcome parity across categorical segments.")
         bias_rows = audit_demographic_bias(curr_df)
         if bias_rows:
             st.dataframe(pd.DataFrame(bias_rows), width="stretch")
@@ -311,7 +411,6 @@ if curr_df is not None:
 
         st.divider()
         st.markdown("#### Differential-Privacy Synthetic Twin Generator")
-        st.caption("Synthesizes a statistically matched dataset with calibrated Laplace noise so you can share test data safely.")
         sc1, sc2 = st.columns(2)
         synth_rows = sc1.slider("Synthetic Rows to Generate", 100, 2000, 500, 100)
         epsilon = sc2.slider("Privacy Budget (Epsilon — lower = stronger privacy)", 0.1, 5.0, 1.0, 0.1)
